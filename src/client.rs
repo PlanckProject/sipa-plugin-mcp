@@ -148,6 +148,31 @@ async fn run_operation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::{io::AsyncReadExt, net::TcpListener, time::Duration};
+
+    #[tokio::test]
+    async fn https_starts_tls_before_sending_mcp_messages() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = McpTransportConfig::StreamableHttp {
+            uri: format!("https://{}", listener.local_addr().unwrap()),
+        };
+        let client = McpClient::new();
+        tokio::select! {
+            result = client.execute(&cfg, McpOperation::ServerInfo) => {
+                panic!("HTTPS ended before the TLS handshake: {result:?}");
+            }
+            hello = async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut prefix = [0; 6];
+                socket.read_exact(&mut prefix).await.unwrap();
+                prefix
+            } => {
+                // TLS handshake record followed by a ClientHello.
+                assert!(matches!(hello, [0x16, 0x03, _, _, _, 0x01]));
+            }
+            _ = tokio::time::sleep(Duration::from_secs(5)) => panic!("No TLS handshake received"),
+        }
+    }
 
     #[tokio::test]
     async fn test_empty_stdio_command_rejected() {

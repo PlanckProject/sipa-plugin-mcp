@@ -1,4 +1,4 @@
-import { ComboBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 
 export struct McpKvRow {
     key: string,
@@ -8,45 +8,70 @@ export struct McpKvRow {
 component McpActionButton inherits Rectangle {
     in property <string> label;
     in property <image> icon;
+    in property <bool> icon-only;
     in property <color> bg;
     in property <color> fg;
-    in property <color> border-col: transparent;
-    in property <bool> disabled: false;
-    callback clicked();
+    in property <color> outline;
+    in property <bool> disabled;
+    in property <int> count;
+    callback clicked <=> control.clicked;
+    forward-focus: control;
 
     height: 30px;
     border-radius: 6px;
-    border-width: root.border-col == transparent ? 0px : 1px;
-    border-color: root.border-col;
-    background: hit.pressed ? root.bg.darker(12%) : (hit.has-hover ? root.bg.transparentize(12%) : root.bg);
+    border-width: 1px;
+    border-color: control.has-focus ? root.fg : root.outline;
+    background: root.bg;
     opacity: root.disabled ? 0.5 : 1;
-
-    hit := TouchArea {
-        mouse-cursor: pointer;
-        enabled: !root.disabled;
-        clicked => { root.clicked(); }
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: root.fg;
+        opacity: hit.pressed ? 0.15 : hit.has-hover ? 0.08 : 0;
+        animate opacity { duration: 100ms; }
     }
-
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: root.icon-only ? 0px : 11px;
+        padding-right: root.icon-only ? 0px : 11px;
         spacing: 6px;
         alignment: center;
         cross-axis-alignment: center;
         if root.icon.width > 0: Image {
-            width: 16px;
-            height: 16px;
+            width: 15px;
+            height: 15px;
             source: root.icon;
             colorize: root.fg;
         }
-        Text {
+        if !root.icon-only: Text {
             text: root.label;
-            color: root.fg;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 600;
+            color: root.fg;
             vertical-alignment: center;
-            horizontal-alignment: center;
         }
+        if root.count > 0: Rectangle {
+            height: 18px;
+            min-width: 18px;
+            border-radius: 9px;
+            background: root.fg.transparentize(90%);
+            HorizontalLayout {
+                padding-left: 5px;
+                padding-right: 5px;
+                Text { text: root.count; color: root.fg; font-size: 11px; vertical-alignment: center; horizontal-alignment: center; }
+            }
+        }
+    }
+    control := Button {
+        x: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: 0;
+        text: root.label;
+        enabled: !root.disabled;
+    }
+    hit := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -61,6 +86,7 @@ export component McpPluginView inherits Rectangle {
     in property <color> theme-accent-bg;
     in property <color> plugin-accent;
     private property <color> on-accent: root.theme-accent.to-oklch().lightness > 0.74 ? #051209 : #ffffff;
+    private property <length> gutter: root.width < 600px ? 10px : 16px;
 
     in-out property <string> request-name;
     in-out property <int> transport-index: 0; // 0 = Stdio, 1 = Streamable HTTP
@@ -76,6 +102,8 @@ export component McpPluginView inherits Rectangle {
     in-out property <bool> is-loading;
     in property <bool> suppress-events: false;
     in-out property <int> active-subtab: 0;
+    private property <bool> has-arguments: root.operation-index == 2 || root.operation-index == 6;
+    private property <[string]> tabs: root.transport-index == 0 ? ["Parameters", "Process", "Environment"] : ["Parameters"];
 
     callback request-name-changed(string);
     callback transport-changed(int);
@@ -95,106 +123,139 @@ export component McpPluginView inherits Rectangle {
     callback save-clicked();
 
     background: root.theme-surface;
-
     VerticalLayout {
-        padding: 16px;
-        spacing: 8px;
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        padding-left: root.gutter;
+        padding-right: root.gutter;
+        padding-top: root.height < 290px ? 8px : 12px;
+        padding-bottom: root.height < 290px ? 8px : 12px;
+        spacing: root.height < 290px ? 6px : 10px;
 
         // Top Request Name + Save Row
         HorizontalLayout {
             spacing: 8px;
             cross-axis-alignment: center;
-            HorizontalLayout {
-                horizontal-stretch: 1;
-                spacing: 8px;
-                cross-axis-alignment: center;
-                Rectangle {
-                    height: 32px;
-                    border-radius: 5px;
-                    background: root.plugin-accent.transparentize(85%);
-                    border-width: 1px;
-                    border-color: root.plugin-accent.transparentize(45%);
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        alignment: center;
-                        cross-axis-alignment: center;
-                        Text {
-                            text: "AI";
-                            color: root.theme-text;
-                            font-size: 11px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
-                    }
+            Rectangle {
+                horizontal-stretch: 0;
+                height: 24px;
+                border-radius: 5px;
+                background: root.plugin-accent.transparentize(87%);
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    alignment: center;
+                    cross-axis-alignment: center;
+                    Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.plugin-accent; }
+                    Text { text: "MCP"; color: root.theme-text; font-size: 12px; font-weight: 600; }
                 }
-                LineEdit {
-                    horizontal-stretch: 1;
-                    height: 32px;
-                    text: root.request-name;
-                    placeholder-text: "Untitled MCP Request";
-                    edited(val) => { root.request-name-changed(val); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                height: 30px;
+                border-radius: 5px;
+                clip: true;
+                background: title-hit.has-hover ? root.theme-card : transparent;
+                title-hit := TouchArea {
+                    mouse-cursor: text;
+                    clicked => { title.focus(); }
+                    if !title.has-focus: Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        text: root.request-name == "" ? "Untitled MCP request" : root.request-name;
+                        color: root.request-name == "" ? root.theme-text-muted : root.theme-text;
+                        font-size: 14px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    title := LineEdit {
+                        width: parent.width;
+                        height: parent.height;
+                        opacity: self.has-focus ? 1 : 0;
+                        accessible-label: "Request name";
+                        font-size: 14px;
+                        text <=> root.request-name;
+                        edited(val) => { root.request-name-changed(val); }
+                    }
                 }
             }
             McpActionButton {
                 icon: @image-url("icons/save.svg");
                 label: "Save";
-                height: 32px;
-                bg: root.theme-card;
+                outline: root.theme-border;
                 fg: root.theme-text;
                 clicked => { root.save-clicked(); }
             }
         }
 
-        // Transport + Command/URI + Send Bar
+        // Transport + Command/URI + Operation + Send Bar
         HorizontalLayout {
             spacing: 8px;
-            cross-axis-alignment: center;
-            Rectangle {
+            ComboBox {
+                width: root.width < 680px ? 94px : 160px;
+                height: 36px;
+                accessible-label: "Transport";
+                model: root.width < 680px ? ["Stdio", "HTTP"] : ["Stdio", "Streamable HTTP"];
+                current-index: root.transport-index;
+                selected(_) => {
+                    if !root.suppress-events {
+                        root.active-subtab = 0;
+                        root.transport-index = self.current-index;
+                        root.transport-changed(self.current-index);
+                    }
+                }
+            }
+            if root.transport-index == 0: LineEdit {
                 horizontal-stretch: 1;
-                height: 40px;
-                border-radius: 6px;
-                border-width: 1px;
-                border-color: root.theme-border;
-                background: root.theme-surface-alt;
-                HorizontalLayout {
-                    padding: 2px;
-                    spacing: 4px;
-                    cross-axis-alignment: center;
-                    ComboBox {
-                        width: 190px;
-                        height: 36px;
-                        model: ["Stdio (Local Process)", "Streamable HTTP"];
-                        current-index: root.transport-index;
-                        selected(_) => {
-                            if !root.suppress-events {
-                                root.transport-index = self.current-index;
-                                root.transport-changed(self.current-index);
-                            }
-                        }
-                    }
-                    if root.transport-index == 0: LineEdit {
-                        horizontal-stretch: 1;
-                        height: 36px;
-                        text <=> root.command;
-                        placeholder-text: "npx";
-                        edited(val) => { root.command-changed(val); }
-                        accepted(_) => { root.send-clicked(); }
-                    }
-                    if root.transport-index == 1: LineEdit {
-                        horizontal-stretch: 1;
-                        height: 36px;
-                        text <=> root.server-uri;
-                        placeholder-text: "http://localhost:8000/mcp";
-                        edited(val) => { root.server-uri-changed(val); }
-                        accepted(_) => { root.send-clicked(); }
+                min-width: 0px;
+                height: 36px;
+                accessible-label: "Server command";
+                text <=> root.command;
+                placeholder-text: "Command, e.g. npx";
+                edited(val) => { root.command-changed(val); }
+                accepted(_) => { if !root.is-loading { root.send-clicked(); } }
+            }
+            if root.transport-index == 1: LineEdit {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                height: 36px;
+                accessible-label: "Server URI";
+                text <=> root.server-uri;
+                placeholder-text: "http://localhost:8000/mcp";
+                edited(val) => { root.server-uri-changed(val); }
+                accepted(_) => { if !root.is-loading { root.send-clicked(); } }
+            }
+            ComboBox {
+                width: 154px;
+                height: 36px;
+                accessible-label: "Operation";
+                model: [
+                    "Server info",
+                    "List tools",
+                    "Call tool",
+                    "List resources",
+                    "Read resource",
+                    "List prompts",
+                    "Get prompt",
+                ];
+                current-index: root.operation-index;
+                selected(_) => {
+                    if !root.suppress-events {
+                        root.active-subtab = 0;
+                        root.operation-index = self.current-index;
+                        root.operation-changed(self.current-index);
                     }
                 }
             }
             McpActionButton {
                 icon: @image-url("icons/send.svg");
-                label: root.is-loading ? "Running..." : "Send";
-                height: 40px;
+                label: root.is-loading ? "Running..." : "Run";
+                height: 36px;
+                min-width: 108px;
                 bg: root.theme-accent;
                 fg: root.on-accent;
                 disabled: root.is-loading;
@@ -202,74 +263,26 @@ export component McpPluginView inherits Rectangle {
             }
         }
 
-        // Operation Selector Row
-        HorizontalLayout {
-            spacing: 8px;
-            cross-axis-alignment: center;
-            Text {
-                text: "Operation";
-                color: root.theme-text;
-                font-size: 12px;
-                vertical-alignment: center;
-            }
-            ComboBox {
-                horizontal-stretch: 1;
-                model: [
-                    "Server Info",
-                    "List Tools",
-                    "Call Tool",
-                    "List Resources",
-                    "Read Resource",
-                    "List Prompts",
-                    "Get Prompt",
-                ];
-                current-index: root.operation-index;
-                selected(_) => {
-                    if !root.suppress-events {
-                        root.operation-index = self.current-index;
-                        root.operation-changed(self.current-index);
-                    }
-                }
-            }
-        }
-
-        // Sub-Tabs: Params | Settings
         Rectangle {
             height: 34px;
-            background: root.theme-surface;
             Rectangle {
+                x: -root.gutter;
                 y: parent.height - 1px;
-                width: 100%;
+                width: root.width;
                 height: 1px;
                 background: root.theme-border;
             }
             HorizontalLayout {
-                spacing: root.width < 640px ? 4px : 10px;
                 alignment: start;
-                for label[index] in ["Params", "Settings"]: Rectangle {
+                spacing: 2px;
+                for tab[index] in root.tabs: McpActionButton {
+                    label: tab;
                     height: 34px;
-                    background: tab-hit.has-hover ? root.theme-card : transparent;
-                    tab-hit := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.active-subtab = index; }
-                    }
-                    HorizontalLayout {
-                        padding-left: root.width < 640px ? 3px : 8px;
-                        padding-right: root.width < 640px ? 3px : 8px;
-                        cross-axis-alignment: center;
-                        Text {
-                            text: label;
-                            font-size: 13px;
-                            font-weight: index == root.active-subtab ? 600 : 500;
-                            color: index == root.active-subtab || tab-hit.has-hover
-                                ? root.theme-text
-                                : root.theme-text-muted;
-                            vertical-alignment: center;
-                        }
-                    }
-                    if index == root.active-subtab: Rectangle {
+                    count: index == 2 ? root.env-vars.length : 0;
+                    fg: root.active-subtab == index ? root.theme-text : root.theme-text-muted;
+                    clicked => { root.active-subtab = index; }
+                    if root.active-subtab == index: Rectangle {
                         y: parent.height - 2px;
-                        width: parent.width;
                         height: 2px;
                         background: root.plugin-accent;
                     }
@@ -280,152 +293,174 @@ export component McpPluginView inherits Rectangle {
         // Sub-Tab Content
         Rectangle {
             vertical-stretch: 1;
-            background: root.theme-surface;
+            min-height: 0px;
+            clip: true;
 
             // 0: Operation Params
-            if root.active-subtab == 0: ScrollView {
-                width: 100%;
-                height: 100%;
-                VerticalLayout {
-                    padding-top: 6px;
-                    spacing: 10px;
-                    alignment: start;
-
-                    if root.operation-index != 2 && root.operation-index != 4 && root.operation-index != 6: Text {
-                        text: "This operation does not require parameters.";
-                        color: root.theme-text-muted;
-                        font-size: 12px;
+            if root.active-subtab == 0 && root.has-arguments: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    cross-axis-alignment: center;
+                    name-label := Text {
+                        width: 108px;
+                        text: root.operation-index == 2 ? "Tool name" : "Prompt name";
+                        color: root.theme-text;
+                        font-size: 13px;
                     }
-
-                    if root.operation-index == 2 || root.operation-index == 6: VerticalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: root.operation-index == 2 ? "Tool Name" : "Prompt Name";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: root.theme-text;
-                        }
-                        LineEdit {
-                            text: root.param-name;
-                            placeholder-text: root.operation-index == 2 ? "tool_name" : "prompt_name";
-                            edited(val) => { root.param-name-changed(val); }
-                        }
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        accessible-label: name-label.text;
+                        text: root.param-name;
+                        placeholder-text: root.operation-index == 2 ? "tool_name" : "prompt_name";
+                        edited(val) => { root.param-name-changed(val); }
                     }
-
-                    if root.operation-index == 4: VerticalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: "Resource URI";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: root.theme-text;
-                        }
-                        LineEdit {
-                            text: root.resource-uri;
-                            placeholder-text: "file:///path/to/resource";
-                            edited(val) => { root.resource-uri-changed(val); }
-                        }
-                    }
-
-                    if root.operation-index == 2 || root.operation-index == 6: VerticalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: "Arguments (JSON)";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: root.theme-text;
-                        }
-                        TextEdit {
-                            height: 100px;
-                            text: root.arguments-json;
-                            font-size: 12px;
-                            edited(val) => {
-                                if !root.suppress-events {
-                                    root.arguments-json-changed(val);
-                                }
-                            }
+                }
+                Text { text: "Arguments (JSON)"; color: root.theme-text; font-size: 13px; }
+                TextEdit {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    accessible-label: "JSON arguments";
+                    placeholder-text: "{}";
+                    text: root.arguments-json;
+                    font-family: "Consolas";
+                    font-size: 13px;
+                    edited(val) => {
+                        if !root.suppress-events {
+                            root.arguments-json-changed(val);
                         }
                     }
                 }
             }
-
-            // 1: Transport Settings
-            if root.active-subtab == 1: ScrollView {
-                width: 100%;
-                height: 100%;
+            if root.active-subtab == 0 && root.operation-index == 4: VerticalLayout {
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 12px;
+                    cross-axis-alignment: center;
+                    Text { width: 108px; text: "Resource URI"; color: root.theme-text; font-size: 13px; }
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        accessible-label: "Resource URI";
+                        text: root.resource-uri;
+                        placeholder-text: "file:///path/to/resource";
+                        edited(val) => { root.resource-uri-changed(val); }
+                    }
+                }
+            }
+            if root.active-subtab == 0 && !root.has-arguments && root.operation-index != 4: Rectangle {
+                background: root.theme-surface-alt;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: root.theme-border;
                 VerticalLayout {
-                    padding-top: 6px;
+                    spacing: 4px;
+                    alignment: center;
+                    Text {
+                        text: "No parameters required";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: root.theme-text;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.operation-index == 0 ? "Run to inspect the server version and capabilities."
+                            : root.operation-index == 1 ? "Run to see the tools this server provides."
+                            : root.operation-index == 3 ? "Run to see the resources available on this server."
+                            : "Run to see the prompt templates this server provides.";
+                        font-size: 12px;
+                        color: root.theme-text-muted;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // 1: Local Process
+            if root.active-subtab == 1 && root.transport-index == 0: ScrollView {
+                content-width: self.visible-width;
+                VerticalLayout {
                     spacing: 10px;
                     alignment: start;
-
-                    if root.transport-index == 1: Text {
-                        text: "Streamable HTTP uses the server URI above.";
+                    HorizontalLayout {
+                        spacing: 12px;
+                        cross-axis-alignment: center;
+                        Text { width: 132px; text: "Arguments"; color: root.theme-text; font-size: 13px; }
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            accessible-label: "Process arguments";
+                            text: root.args;
+                            placeholder-text: "Space-separated command arguments";
+                            edited(val) => { root.args-changed(val); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        cross-axis-alignment: center;
+                        Text { width: 132px; text: "Working directory"; color: root.theme-text; font-size: 13px; }
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            accessible-label: "Working directory";
+                            text: root.cwd;
+                            placeholder-text: "Optional directory";
+                            edited(val) => { root.cwd-changed(val); }
+                        }
+                    }
+                    Text {
+                        text: "These settings apply to the local server process, not the JSON arguments for an operation.";
                         color: root.theme-text-muted;
                         font-size: 12px;
+                        wrap: word-wrap;
                     }
+                }
+            }
 
-                    if root.transport-index == 0: VerticalLayout {
-                        spacing: 10px;
-                        alignment: start;
-
+            // 2: Environment Variables
+            if root.active-subtab == 2 && root.transport-index == 0: VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: start;
+                    McpActionButton {
+                        icon: @image-url("icons/plus.svg");
+                        label: "Add variable";
+                        bg: root.theme-accent-bg;
+                        fg: root.theme-text;
+                        clicked => { root.add-env-var(); }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    background: root.theme-surface-alt;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: root.theme-border;
+                    if root.env-vars.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        Text { text: "No environment variables"; font-size: 13px; font-weight: 600; color: root.theme-text; horizontal-alignment: center; }
+                        Text { text: "Add variables to pass to the local server process."; font-size: 12px; color: root.theme-text-muted; horizontal-alignment: center; }
+                    }
+                    if root.env-vars.length > 0: ScrollView {
+                        content-width: self.visible-width;
                         VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Arguments (stdio, space-separated)";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: root.theme-text;
-                            }
-                            LineEdit {
-                                text: root.args;
-                                placeholder-text: "-y @modelcontextprotocol/server-everything";
-                                edited(val) => { root.args-changed(val); }
-                            }
-                        }
-
-                        VerticalLayout {
+                            padding: 10px;
                             spacing: 6px;
-                            Text {
-                                text: "Environment Variables (stdio)";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: root.theme-text;
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                cross-axis-alignment: center;
-                                McpActionButton {
-                                    icon: @image-url("icons/plus.svg");
-                                    label: "Add Variable";
-                                    height: 28px;
-                                    bg: root.theme-accent;
-                                    fg: root.on-accent;
-                                    clicked => { root.add-env-var(); }
-                                }
-                            }
+                            alignment: start;
                             HorizontalLayout {
                                 spacing: 8px;
-                                cross-axis-alignment: center;
-                                Text { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; text: "KEY"; color: root.theme-text-muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                                Text { horizontal-stretch: 2; min-width: 0px; preferred-width: 0px; text: "VALUE"; color: root.theme-text-muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                Text { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; text: "Name"; color: root.theme-text-muted; font-size: 12px; font-weight: 600; }
+                                Text { horizontal-stretch: 2; preferred-width: 0px; min-width: 0px; text: "Value"; color: root.theme-text-muted; font-size: 12px; font-weight: 600; }
                                 Rectangle { width: 32px; }
-                            }
-                            if root.env-vars.length == 0: Text {
-                                text: "Add a row to set environment variables for the child process.";
-                                color: root.theme-text-muted;
-                                font-size: 12px;
                             }
                             for row[idx] in root.env-vars: HorizontalLayout {
                                 spacing: 8px;
-                                cross-axis-alignment: center;
                                 LineEdit {
                                     horizontal-stretch: 1;
                                     min-width: 0px;
                                     preferred-width: 0px;
                                     height: 32px;
                                     text: row.key;
-                                    placeholder-text: "Key";
+                                    placeholder-text: "Variable name";
                                     edited(val) => { root.update-env-key(idx, val); }
                                 }
                                 LineEdit {
@@ -434,43 +469,18 @@ export component McpPluginView inherits Rectangle {
                                     preferred-width: 0px;
                                     height: 32px;
                                     text: row.value;
-                                    placeholder-text: "Value";
+                                    placeholder-text: "Variable value";
                                     edited(val) => { root.update-env-value(idx, val); }
                                 }
-                                Rectangle {
+                                McpActionButton {
                                     width: 32px;
                                     height: 32px;
-                                    cross-axis-self-alignment: center;
-                                    border-radius: 5px;
-                                    background: del-e.has-hover ? #ef4444 : root.theme-card;
-                                    del-e := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.remove-env-var(idx); }
-                                    }
-                                    Image {
-                                        width: 16px;
-                                        height: 16px;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                        source: @image-url("icons/trash.svg");
-                                        colorize: del-e.has-hover ? #ffffff : root.theme-text-muted;
-                                    }
+                                    icon-only: true;
+                                    label: "Remove variable";
+                                    icon: @image-url("icons/trash.svg");
+                                    fg: root.theme-text-muted;
+                                    clicked => { root.remove-env-var(idx); }
                                 }
-                            }
-                        }
-
-                        VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Working Directory (stdio)";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: root.theme-text;
-                            }
-                            LineEdit {
-                                text: root.cwd;
-                                placeholder-text: "Optional working directory";
-                                edited(val) => { root.cwd-changed(val); }
                             }
                         }
                     }
